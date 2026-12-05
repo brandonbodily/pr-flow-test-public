@@ -1,0 +1,16 @@
+name: pull request changed
+
+# This runs the pull request's own copy of this file, so nothing here is trusted and nothing reads its result.
+# Its only purpose is that its completion starts the trusted check in check.yml (workflow_run).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  signal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "a pull request changed"

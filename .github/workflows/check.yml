@@ -1,0 +1,67 @@
+name: check and merge
+
+# Runs main's copy of this file. It never checks out a pull request: it fetches each one file's bytes by API
+# and runs it only inside the checker's container. The check job can only read; the merge job, the only one
+# that can write, runs nothing from any pull request. It handles every open pull request each time it runs,
+# so a missed trigger is caught up by the next one.
+on:
+  workflow_run:
+    workflows: ["pull request changed"]
+    types: [completed]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: check-and-merge
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      verdicts: ${{ steps.sweep.outputs.verdicts }}
+    steps:
+      - name: Check out main, never a pull request
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+      - name: Fetch the sandbox image before any clock starts
+        run: docker pull -q node:24-slim
+      - name: Check every open pull request
+        id: sweep
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CHECKER_SANDBOX: docker
+        run: python3 checker/sweep.py
+
+  merge:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Merge, close or flag each one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERDICTS: ${{ needs.check.outputs.verdicts }}
+        run: python3 checker/act.py
