@@ -1,0 +1,8 @@
+id = "colorsys_hls_to_rgb"
+title = "colorsys.hls_to_rgb"
+statement = "Port colorsys.hls_to_rgb to JavaScript. f(h, l, s) returns [r, g, b]; floats must match exactly."
+convention = "Export exactly one function: module.exports = function (...) { ... }. A Python int arrives as a JS Number when its absolute value is below 2**53 and as a BigInt otherwise; you may return either. Python float is Number, str is string, list or tuple is Array, bytes is Uint8Array, None is null, bool is boolean. Where the Python original raises an exception, throw an Error (the message is ignored). Do not print anything. In check results, special values are shown tagged: {\"$f\": \"nan\" | \"inf\" | \"-inf\" | \"-0\"} is a float, {\"$i\": \"digits\"} a big int, {\"$b\": \"hex\"} bytes."
+source = "Read the original with: python3 -c \"import inspect, colorsys; print(inspect.getsource(colorsys))\""
+path = "work/colorsys_hls_to_rgb.js"
+deps = []
+max_bytes = 12000

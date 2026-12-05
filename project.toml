@@ -1,0 +1,16 @@
+[project]
+name = "pr-flow-test-public"
+goal = "Port Python standard-library functions to JavaScript, one function per file."
+note = "A test of the pull-request flow in plans/First version spec.md. Not a real project."
+
+[checker]
+version = "arena-gh-1"
+python = "3.15"
+node_image = "node:24-slim"
+check_n = 300
+deep_n = 30000
+timeout_s = 20
+deep_timeout_s = 120
+
+[merge]
+whole_project_every = 3

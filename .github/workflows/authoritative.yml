@@ -1,0 +1,103 @@
+name: authoritative check
+
+# Runs the main branch's copy of this file, never the pull request's (pull_request_target).
+# The check job can only read. It never checks out the pull request: it fetches the one file's bytes by API.
+# The merge job is the only one that can write, and it never runs anything from the pull request.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      verdict: ${{ steps.gate.outputs.verdict }}
+      reason: ${{ steps.gate.outputs.reason }}
+      task: ${{ steps.gate.outputs.task }}
+      detail: ${{ steps.gate.outputs.detail }}
+      stage: ${{ steps.gate.outputs.stage }}
+      seconds: ${{ steps.gate.outputs.seconds }}
+    steps:
+      - name: Check out main, not the pull request
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+      - name: Fetch the sandbox image before the clock starts
+        run: docker pull -q node:24-slim
+      - name: Check the one file
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CHECKER_SANDBOX: docker
+        run: python3 checker/gate.py
+
+  merge:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      VERDICT: ${{ needs.check.outputs.verdict }}
+      REASON: ${{ needs.check.outputs.reason }}
+      TASK: ${{ needs.check.outputs.task }}
+      DETAIL: ${{ needs.check.outputs.detail }}
+      STAGE: ${{ needs.check.outputs.stage }}
+      SECONDS: ${{ needs.check.outputs.seconds }}
+    steps:
+      - name: Act on the verdict
+        run: |
+          set -u
+          note() { printf '%s\n' "$1" > note.txt; gh pr comment "$PR" --repo "$REPO" --body-file note.txt; }
+          shut() { printf '%s\n' "$1" > note.txt; gh pr close "$PR" --repo "$REPO" --comment "$(cat note.txt)"; }
+          already() { gh api "repos/$REPO/contents/work/$TASK.js?ref=main" --silent 2>/dev/null; }
+          case "$VERDICT" in
+            ACCEPTED)
+              if already; then shut "DUPLICATE: another contributor's file for $TASK was accepted first."; exit 0; fi
+              if gh pr merge "$PR" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA" \
+                   --subject "accept $TASK by $AUTHOR [arena-gh-1]" --body "checked at $HEAD_SHA"; then
+                n=$(gh api "repos/$REPO/contents/work?ref=main" --jq '[.[] | select(.name | endswith(".js"))] | length')
+                every=3
+                if [ $((n % every)) -eq 0 ]; then gh workflow run whole-project.yml --repo "$REPO" --ref main; fi
+              elif already; then
+                shut "DUPLICATE: another contributor's file for $TASK was accepted first."
+              else
+                echo "merge refused: the pull request changed after it was checked; its new head gets its own check"
+              fi
+              ;;
+            REJECTED)
+              shut "REJECTED: $REASON${STAGE:+ (stage: $STAGE)}
+          $DETAIL
+          Fix the file and open a new pull request with one commit that adds only that file." ;;
+            DUPLICATE)
+              shut "DUPLICATE: a file for $TASK is already accepted." ;;
+            FAULT)
+              note "FAULT: the checker failed on this pull request. It is left open for the project starter.
+          $DETAIL" ;;
+            STALE) echo "the pull request moved on; nothing to do" ;;
+            *) echo "no verdict (the check job did not finish)"; exit 1 ;;
+          esac

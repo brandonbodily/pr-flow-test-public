@@ -1,0 +1,45 @@
+name: whole-project check
+
+# Every accepted file again on fresh inputs. A file that fails is removed from main, which reopens its task.
+# The push trigger is here to find out whether merges made by the merge job start it (GitHub says they do not).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: whole-project
+  cancel-in-progress: false
+
+jobs:
+  recheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+      - run: docker pull -q node:24-slim
+      - name: Check every accepted file
+        env:
+          CHECKER_SANDBOX: docker
+        run: python3 checker/recheck_all.py
+      - name: Revert the files that failed
+        run: |
+          [ -s failed.txt ] || { echo "nothing failed"; exit 0; }
+          git config user.name "whole-project check"
+          git config user.email "whole-project-check@users.noreply.github.com"
+          while read -r t; do
+            git rm -q "work/$t.js"
+            git commit -q -m "revert $t: failed the whole-project check [arena-gh-1]"
+          done < failed.txt
+          git push origin HEAD:main

@@ -1,0 +1,8 @@
+id = "calendar_monthrange"
+title = "calendar.monthrange"
+statement = "Port calendar.monthrange to JavaScript. f(year, month) returns [weekdayOfFirstDay, daysInMonth]."
+convention = "Export exactly one function: module.exports = function (...) { ... }. A Python int arrives as a JS Number when its absolute value is below 2**53 and as a BigInt otherwise; you may return either. Python float is Number, str is string, list or tuple is Array, bytes is Uint8Array, None is null, bool is boolean. Where the Python original raises an exception, throw an Error (the message is ignored). Do not print anything. In check results, special values are shown tagged: {\"$f\": \"nan\" | \"inf\" | \"-inf\" | \"-0\"} is a float, {\"$i\": \"digits\"} a big int, {\"$b\": \"hex\"} bytes."
+source = "Read the original with: python3 -c \"import inspect, calendar; print(inspect.getsource(calendar))\""
+path = "work/calendar_monthrange.js"
+deps = []
+max_bytes = 12000
