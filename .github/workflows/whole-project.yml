@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,13 +34,21 @@ jobs:
         env:
           CHECKER_SANDBOX: docker
         run: python3 checker/recheck_all.py
-      - name: Revert the files that failed
+      - name: Revert the files that failed, through a pull request like any other change to main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
         run: |
           [ -s failed.txt ] || { echo "nothing failed"; exit 0; }
           git config user.name "whole-project check"
           git config user.email "whole-project-check@users.noreply.github.com"
-          while read -r t; do
-            git rm -q "work/$t.js"
-            git commit -q -m "revert $t: failed the whole-project check [arena-gh-1]"
-          done < failed.txt
-          git push origin HEAD:main
+          git checkout -q -b "revert/$RUN"
+          tasks=$(tr '\n' ' ' < failed.txt)
+          while read -r t; do git rm -q "work/$t.js"; done < failed.txt
+          git commit -q -m "revert $tasks: failed the whole-project check [arena-gh-1]"
+          git push -q origin "revert/$RUN"
+          gh pr create --repo "$REPO" --base main --head "revert/$RUN" --title "revert $tasks" \
+            --body "These files failed the whole-project check on fresh inputs. Removing them reopens their tasks."
+          gh pr merge "revert/$RUN" --repo "$REPO" --squash --delete-branch \
+            --subject "revert $tasks: failed the whole-project check [arena-gh-1]" --body "run $RUN"
