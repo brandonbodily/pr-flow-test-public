@@ -48,7 +48,8 @@ jobs:
           while read -r t; do git rm -q "work/$t.js"; done < failed.txt
           git commit -q -m "revert $tasks: failed the whole-project check [arena-gh-1]"
           git push -q origin "revert/$RUN"
-          gh pr create --repo "$REPO" --base main --head "revert/$RUN" --title "revert $tasks" \
+          gh label create maintenance --repo "$REPO" --force --color BFD4F2 --description "Skipped by the automatic check"
+          gh pr create --repo "$REPO" --base main --head "revert/$RUN" --title "revert $tasks" --label maintenance \
             --body "These files failed the whole-project check on fresh inputs. Removing them reopens their tasks."
           gh pr merge "revert/$RUN" --repo "$REPO" --squash --delete-branch \
             --subject "revert $tasks: failed the whole-project check [arena-gh-1]" --body "run $RUN"
